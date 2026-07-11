@@ -1,0 +1,564 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Portfolio LTP Analyzer v5</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <style>
+        body { font-family: 'Inter', system_ui, sans-serif; }
+        .font-display { font-family: 'Space Grotesk', 'Inter', sans-serif; font-weight: 600; }
+        .csv-dropzone { transition: all 0.3s ease; }
+        .csv-dropzone.dragover { background-color: #f0f9ff; border-color: #3b82f6; }
+        .instrument-row:hover { background-color: #f8fafc; }
+        .date-badge { font-size: 0.75rem; padding: 1px 8px; border-radius: 9999px; background-color: #f1f5f9; color: #64748b; font-family: monospace; }
+        .ltp-value { font-variant-numeric: tabular-nums; }
+        .diff-positive { color: #16a34a; font-weight: 600; }
+        .diff-negative { color: #dc2626; font-weight: 600; }
+    </style>
+</head>
+<body class="bg-slate-50">
+    <nav class="bg-white border-b border-slate-200">
+        <div class="max-w-7xl mx-auto px-6 py-4">
+            <div class="flex items-center justify-between">
+                <div class="flex items-center gap-x-3">
+                    <div class="w-10 h-10 bg-blue-600 rounded-2xl flex items-center justify-center">
+                        <i class="fa-solid fa-chart-line text-white text-2xl"></i>
+                    </div>
+                    <div>
+                        <span class="font-display text-3xl font-semibold tracking-tight text-slate-900">Portfolio</span>
+                        <span class="font-display text-3xl font-semibold tracking-tight text-blue-600">LTP</span>
+                        <span class="ml-2 text-xs px-2 py-0.5 bg-emerald-100 text-emerald-700 rounded-full font-mono">v5</span>
+                    </div>
+                </div>
+                <div class="px-3 py-1.5 bg-slate-100 rounded-2xl text-slate-600 text-sm flex items-center gap-x-2">
+                    <i class="fa-solid fa-calendar text-slate-400"></i>
+                    <span id="current-date">2026-06-20</span>
+                </div>
+            </div>
+        </div>
+    </nav>
+
+    <div class="max-w-7xl mx-auto px-6 py-8">
+        <div class="mb-8">
+            <h1 class="text-4xl font-semibold tracking-tight text-slate-900">LTP Analysis Dashboard</h1>
+            <p class="mt-2 text-lg text-slate-600">Supports both <strong>Holdings</strong> and <strong>Portfolio</strong> CSV formats • Qty, Avg Price &amp; Calculated Differences</p>
+        </div>
+
+        <!-- Upload Section -->
+        <div id="upload-section" class="max-w-3xl mx-auto">
+            <div class="bg-white border border-slate-200 shadow-sm rounded-3xl p-8">
+                <div class="text-center mb-6">
+                    <div class="mx-auto w-16 h-16 bg-blue-100 rounded-2xl flex items-center justify-center mb-4">
+                        <i class="fa-solid fa-file-csv text-blue-600 text-4xl"></i>
+                    </div>
+                    <h2 class="text-2xl font-semibold text-slate-900">Upload Portfolio / Holdings CSVs</h2>
+                    <p class="text-slate-600 mt-1">The program will auto-detect the format</p>
+                </div>
+
+                <div id="dropzone" class="csv-dropzone border-2 border-dashed border-slate-300 hover:border-blue-400 rounded-3xl p-10 text-center cursor-pointer transition-all">
+                    <div class="flex flex-col items-center">
+                        <i class="fa-solid fa-cloud-upload-alt text-5xl text-slate-300 mb-4"></i>
+                        <p class="text-lg font-medium text-slate-700">Drop CSV files here</p>
+                        <p class="text-sm text-slate-500 mt-1">or</p>
+                        
+                        <label class="mt-4 inline-flex items-center px-6 py-3 bg-blue-600 hover:bg-blue-700 text-white font-medium rounded-2xl cursor-pointer transition-colors">
+                            <i class="fa-solid fa-folder-open mr-2"></i>
+                            <span>Browse Files</span>
+                            <input type="file" id="file-input" multiple accept=".csv" class="hidden">
+                        </label>
+                        <p class="text-xs text-slate-400 mt-4">Supports both formats • Max 150 files</p>
+                    </div>
+                </div>
+
+                <div id="file-list" class="mt-6 hidden">
+                    <div class="flex items-center justify-between mb-3 px-1">
+                        <div class="text-sm font-medium text-slate-700">Selected Files</div>
+                        <button onclick="clearFiles()" class="text-xs px-3 py-1 text-red-600 hover:bg-red-50 rounded-xl flex items-center gap-x-1 transition-colors">
+                            <i class="fa-solid fa-times"></i><span>Clear all</span>
+                        </button>
+                    </div>
+                    <div id="selected-files-list" class="max-h-48 overflow-y-auto border border-slate-200 rounded-2xl p-1 bg-slate-50 text-sm"></div>
+                </div>
+
+                <div class="mt-6 flex justify-center">
+                    <button id="analyze-btn" onclick="analyzeFiles()" class="px-8 py-3.5 bg-blue-600 hover:bg-blue-700 disabled:bg-blue-300 text-white font-semibold rounded-2xl flex items-center gap-x-3 transition-all shadow-sm disabled:cursor-not-allowed" disabled>
+                        <i class="fa-solid fa-chart-bar"></i>
+                        <span>Analyze LTP Data</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Processing -->
+        <div id="processing-section" class="max-w-3xl mx-auto hidden">
+            <div class="bg-white border border-slate-200 shadow-sm rounded-3xl p-8">
+                <div class="flex items-center justify-center gap-x-4">
+                    <div class="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600"></div>
+                    <div>
+                        <div class="font-semibold text-lg">Processing files...</div>
+                        <div id="progress-text" class="text-sm text-slate-500">Analyzing 0 of 0 files</div>
+                    </div>
+                </div>
+                <div class="mt-6 bg-slate-100 h-2 rounded-full overflow-hidden">
+                    <div id="progress-bar" class="bg-blue-600 h-2 transition-all" style="width: 0%"></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Results -->
+        <div id="results-section" class="hidden max-w-7xl mx-auto">
+            <div class="grid grid-cols-1 md:grid-cols-4 gap-4 mb-8">
+                <div class="metric-card bg-white border border-slate-200 rounded-3xl p-5">
+                    <div class="flex items-center gap-x-3">
+                        <div class="w-10 h-10 bg-emerald-100 text-emerald-600 rounded-2xl flex items-center justify-center"><i class="fa-solid fa-chart-line fa-lg"></i></div>
+                        <div><div class="text-sm text-slate-500">Instruments</div><div id="stat-instruments" class="text-3xl font-semibold text-slate-900">0</div></div>
+                    </div>
+                </div>
+                <div class="metric-card bg-white border border-slate-200 rounded-3xl p-5">
+                    <div class="flex items-center gap-x-3">
+                        <div class="w-10 h-10 bg-blue-100 text-blue-600 rounded-2xl flex items-center justify-center"><i class="fa-solid fa-file-csv fa-lg"></i></div>
+                        <div><div class="text-sm text-slate-500">Files Processed</div><div id="stat-files" class="text-3xl font-semibold text-slate-900">0</div></div>
+                    </div>
+                </div>
+                <div class="metric-card bg-white border border-slate-200 rounded-3xl p-5">
+                    <div class="flex items-center gap-x-3">
+                        <div class="w-10 h-10 bg-amber-100 text-amber-600 rounded-2xl flex items-center justify-center"><i class="fa-solid fa-calendar-check fa-lg"></i></div>
+                        <div><div class="text-sm text-slate-500">Date Range</div><div id="stat-date-range" class="text-lg font-semibold text-slate-900">—</div></div>
+                    </div>
+                </div>
+                <div class="metric-card bg-white border border-slate-200 rounded-3xl p-5">
+                    <div class="flex items-center gap-x-3">
+                        <div class="w-10 h-10 bg-violet-100 text-violet-600 rounded-2xl flex items-center justify-center"><i class="fa-solid fa-database fa-lg"></i></div>
+                        <div><div class="text-sm text-slate-500">Total Records</div><div id="stat-records" class="text-3xl font-semibold text-slate-900">0</div></div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="bg-white border border-slate-200 shadow-sm rounded-3xl overflow-hidden">
+                <div class="px-6 pt-6 pb-4 flex items-center justify-between border-b">
+                    <div>
+                        <h3 class="font-semibold text-lg">LTP Analysis Results (v5)</h3>
+                        <p class="text-sm text-slate-500">Max/Min LTP • Qty • Avg Price • Calculated Differences</p>
+                    </div>
+                    <div class="flex items-center gap-x-2">
+                        <button onclick="exportToCSV()" class="px-4 py-2 flex items-center gap-x-2 text-sm font-medium bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 rounded-2xl transition-colors">
+                            <i class="fa-solid fa-download"></i><span>Export CSV</span>
+                        </button>
+                        <button onclick="resetAnalysis()" class="px-4 py-2 flex items-center gap-x-2 text-sm font-medium bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-2xl transition-colors">
+                            <i class="fa-solid fa-redo"></i><span>New Analysis</span>
+                        </button>
+                    </div>
+                </div>
+                
+                <div class="overflow-x-auto">
+                    <table class="w-full">
+                        <thead>
+                            <tr class="bg-slate-50 border-b border-slate-200">
+                                <th class="px-6 py-4 text-left text-xs font-semibold text-slate-600 uppercase tracking-wider">Instrument</th>
+                                <th class="px-6 py-4 text-left text-xs font-semibold text-slate-600 uppercase tracking-wider">Max LTP</th>
+                                <th class="px-6 py-4 text-left text-xs font-semibold text-slate-600 uppercase tracking-wider">Max Date</th>
+                                <th class="px-6 py-4 text-left text-xs font-semibold text-slate-600 uppercase tracking-wider">Min LTP</th>
+                                <th class="px-6 py-4 text-left text-xs font-semibold text-slate-600 uppercase tracking-wider">Min Date</th>
+                                <th class="px-6 py-4 text-center text-xs font-semibold text-slate-600 uppercase tracking-wider">Qty</th>
+                                <th class="px-6 py-4 text-center text-xs font-semibold text-slate-600 uppercase tracking-wider">Avg Price</th>
+                                <th class="px-6 py-4 text-left text-xs font-semibold text-slate-600 uppercase tracking-wider">Current LTP</th>
+                                
+                                <!-- New Calculated Columns -->
+                                <th class="px-6 py-4 text-center text-xs font-semibold text-slate-600 uppercase tracking-wider">MAXCURDIFF</th>
+                                <th class="px-6 py-4 text-center text-xs font-semibold text-slate-600 uppercase tracking-wider">AVGCURDIF</th>
+                                
+                                <th class="px-6 py-4 text-center text-xs font-semibold text-slate-600 uppercase tracking-wider">Records</th>
+                            </tr>
+                        </thead>
+                        <tbody id="results-table-body" class="divide-y divide-slate-100 text-sm"></tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/papaparse@5.4.1/papaparse.min.js"></script>
+    <script>
+        let uploadedFiles = [];
+        let analysisResults = [];
+
+        function setCurrentDate() {
+            document.getElementById('current-date').textContent = new Date().toISOString().split('T')[0];
+        }
+
+        function initDragAndDrop() {
+            const dropzone = document.getElementById('dropzone');
+            const fileInput = document.getElementById('file-input');
+
+            dropzone.addEventListener('click', () => fileInput.click());
+            dropzone.addEventListener('dragover', e => { e.preventDefault(); dropzone.classList.add('dragover'); });
+            dropzone.addEventListener('dragleave', () => dropzone.classList.remove('dragover'));
+            dropzone.addEventListener('drop', e => {
+                e.preventDefault(); dropzone.classList.remove('dragover');
+                const files = Array.from(e.dataTransfer.files).filter(f => f.name.endsWith('.csv'));
+                if (files.length) handleFiles(files);
+            });
+            fileInput.addEventListener('change', e => {
+                const files = Array.from(e.target.files).filter(f => f.name.endsWith('.csv'));
+                if (files.length) handleFiles(files);
+            });
+        }
+
+        function handleFiles(files) {
+            if (uploadedFiles.length + files.length > 150) {
+                alert("Maximum 150 files allowed."); return;
+            }
+            const newFiles = files.filter(f => !uploadedFiles.some(existing => existing.name === f.name));
+            uploadedFiles.push(...newFiles);
+            updateFileList();
+            document.getElementById('analyze-btn').disabled = uploadedFiles.length === 0;
+        }
+
+        function updateFileList() {
+            const container = document.getElementById('selected-files-list');
+            const section = document.getElementById('file-list');
+            if (!uploadedFiles.length) { section.classList.add('hidden'); return; }
+            section.classList.remove('hidden');
+            container.innerHTML = '';
+            uploadedFiles.forEach((file, i) => {
+                const el = document.createElement('div');
+                el.className = `flex justify-between px-4 py-3 rounded-2xl ${i % 2 === 0 ? 'bg-white' : 'bg-slate-50'}`;
+                el.innerHTML = `
+                    <div class="flex items-center gap-x-3">
+                        <i class="fa-solid fa-file-csv text-blue-500"></i>
+                        <div><div class="font-medium">${file.name}</div><div class="text-xs text-slate-500">${(file.size/1024).toFixed(1)} KB</div></div>
+                    </div>
+                    <button onclick="removeFile(${i})" class="text-red-500 hover:text-red-600 p-2"><i class="fa-solid fa-times"></i></button>
+                `;
+                container.appendChild(el);
+            });
+        }
+
+        function removeFile(i) {
+            uploadedFiles.splice(i, 1);
+            updateFileList();
+            document.getElementById('analyze-btn').disabled = uploadedFiles.length === 0;
+        }
+
+        function clearFiles() {
+            uploadedFiles = [];
+            updateFileList();
+            document.getElementById('analyze-btn').disabled = true;
+        }
+
+        // ==================== DATE PARSER ====================
+        function extractDateFromFilename(filename) {
+            const match = filename.match(/(\d{2})(\d{2})(\d{4})/);
+            if (!match) return null;
+
+            let day = match[1];
+            let month = match[2];
+            let year = match[3];
+
+            if (year.length === 2) year = '20' + year;
+
+            const testDate = new Date(`${year}-${month}-${day}`);
+            if (isNaN(testDate.getTime())) {
+                const altDate = new Date(`${year}-${day}-${month}`);
+                if (!isNaN(altDate.getTime())) {
+                    [day, month] = [month, day];
+                } else {
+                    return null;
+                }
+            }
+            return `${year}-${month}-${day}`;
+        }
+
+        function formatDateForDisplay(isoDate) {
+            if (!isoDate) return '';
+            const [year, month, day] = isoDate.split('-');
+            return `${day}-${month}-${year}`;
+        }
+
+        // ==================== SMART COLUMN MAPPER ====================
+        function detectCSVType(filename, headers) {
+            const lowerFilename = filename.toLowerCase();
+            const lowerHeaders = headers.map(h => h.toLowerCase().trim());
+
+            if (lowerFilename.includes('holdings')) return 'holdings';
+            if (lowerFilename.includes('portfolio')) return 'portfolio';
+
+            if (lowerHeaders.includes('name') && lowerHeaders.includes('quantity')) return 'portfolio';
+            if (lowerHeaders.includes('instrument') || lowerHeaders.includes('symbol')) return 'holdings';
+
+            return 'holdings';
+        }
+
+        function getColumnMapping(type, headers) {
+            const lowerHeaders = headers.map(h => h.toLowerCase().trim());
+
+            if (type === 'portfolio') {
+                return {
+                    instrument: findColumn(headers, ['name', 'instrument', 'symbol']),
+                    ltp: findColumn(headers, ['last traded', 'last traded price', 'ltp', 'close', 'price']),
+                    qty: findColumn(headers, ['quantity', 'qty']),
+                    avgPrice: findColumn(headers, ['avg price', 'avg. price', 'average price', 'avg cost', 'avg. cost'])
+                };
+            } else {
+                return {
+                    instrument: findColumn(headers, ['instrument', 'symbol', 'stock', 'scrip']),
+                    ltp: findColumn(headers, ['ltp', 'last traded price', 'last price', 'close', 'price']),
+                    qty: findColumn(headers, ['qty.', 'qty', 'quantity']),
+                    avgPrice: findColumn(headers, ['avg. cost', 'avg cost', 'avg. price', 'avg price', 'average cost'])
+                };
+            }
+        }
+
+        function findColumn(headers, possibleNames) {
+            const lower = headers.map(h => h.toLowerCase().trim());
+            for (let name of possibleNames) {
+                const idx = lower.indexOf(name.toLowerCase());
+                if (idx !== -1) return headers[idx];
+            }
+            return null;
+        }
+
+        async function analyzeFiles() {
+            if (!uploadedFiles.length) return;
+
+            // === COMPLETE RESET ===
+            analysisResults = [];
+            const instrumentData = {};
+            let totalRecords = 0;
+            let processed = 0;
+            const allDates = [];
+
+            let skippedMissingColumns = 0;
+            let skippedNoData = 0;
+            let skippedParseError = 0;
+            let holdingsFiles = 0;
+            let portfolioFiles = 0;
+
+            console.clear();
+            console.log('%c[Portfolio LTP Analyzer v5] Starting analysis...', 'color:#64748b');
+
+            document.getElementById('upload-section').classList.add('hidden');
+            document.getElementById('processing-section').classList.remove('hidden');
+
+            const progressBar = document.getElementById('progress-bar');
+            const progressText = document.getElementById('progress-text');
+
+            for (let i = 0; i < uploadedFiles.length; i++) {
+                const file = uploadedFiles[i];
+                progressText.textContent = `Analyzing ${i + 1} of ${uploadedFiles.length} files`;
+                progressBar.style.width = `${((i + 1) / uploadedFiles.length) * 100}%`;
+
+                try {
+                    const fileDate = extractDateFromFilename(file.name);
+                    if (fileDate) allDates.push(fileDate);
+
+                    const text = await file.text();
+                    const parsed = Papa.parse(text, { header: true, skipEmptyLines: true, dynamicTyping: true });
+
+                    if (!parsed.data.length) {
+                        skippedNoData++;
+                        continue;
+                    }
+
+                    const headers = parsed.meta.fields || [];
+                    const csvType = detectCSVType(file.name, headers);
+                    
+                    if (csvType === 'holdings') holdingsFiles++;
+                    else portfolioFiles++;
+
+                    const mapping = getColumnMapping(csvType, headers);
+                    const instCol = mapping.instrument;
+                    const ltpCol = mapping.ltp;
+                    const qtyCol = mapping.qty;
+                    const avgPriceCol = mapping.avgPrice;
+
+                    if (!instCol || !ltpCol) {
+                        skippedMissingColumns++;
+                        continue;
+                    }
+
+                    const dateCol = findColumn(headers, ['date', 'timestamp', 'trade date']);
+
+                    parsed.data.forEach(row => {
+                        const instrument = String(row[instCol] || '').trim().toUpperCase();
+                        const ltp = parseFloat(row[ltpCol]);
+                        if (!instrument || isNaN(ltp)) return;
+
+                        let recordDate = null;
+                        if (dateCol && row[dateCol]) {
+                            try {
+                                const d = new Date(row[dateCol]);
+                                if (!isNaN(d)) recordDate = d.toISOString().split('T')[0];
+                            } catch (e) {}
+                        }
+                        if (!recordDate && fileDate) recordDate = fileDate;
+                        if (!recordDate) recordDate = new Date().toISOString().split('T')[0];
+
+                        const qty = qtyCol ? parseFloat(row[qtyCol]) || 0 : 0;
+                        const avgPrice = avgPriceCol ? parseFloat(row[avgPriceCol]) || 0 : 0;
+
+                        if (!instrumentData[instrument]) instrumentData[instrument] = [];
+                        instrumentData[instrument].push({ 
+                            date: recordDate, 
+                            ltp: ltp,
+                            qty: qty,
+                            avgPrice: avgPrice
+                        });
+                        totalRecords++;
+                    });
+
+                    processed++;
+
+                } catch (err) {
+                    skippedParseError++;
+                }
+            }
+
+            // Compute results with new calculated fields
+            Object.keys(instrumentData).forEach(instrument => {
+                const records = instrumentData[instrument];
+                records.sort((a, b) => a.date.localeCompare(b.date));
+
+                const maxRec = records.reduce((a, b) => b.ltp > a.ltp ? b : a);
+                const minRec = records.reduce((a, b) => b.ltp < a.ltp ? b : a);
+                const latestRecord = records[records.length - 1];
+
+                const maxCurDiff = maxRec.ltp - latestRecord.ltp;
+                const avgCurDiff = latestRecord.ltp - (latestRecord.avgPrice || 0);
+
+                analysisResults.push({
+                    instrument,
+                    maxLTP: maxRec.ltp,
+                    maxDate: maxRec.date,
+                    minLTP: minRec.ltp,
+                    minDate: minRec.date,
+                    currentLTP: latestRecord.ltp,
+                    qty: latestRecord.qty,
+                    avgPrice: latestRecord.avgPrice,
+                    maxCurDiff: maxCurDiff,
+                    avgCurDiff: avgCurDiff,
+                    dataPoints: records.length
+                });
+            });
+
+            analysisResults.sort((a, b) => a.instrument.localeCompare(b.instrument));
+
+            console.log('%c[Portfolio LTP Analyzer v5] Analysis complete. Instruments found:', 'color:#16a34a', analysisResults.length);
+
+            updateResultsUI(analysisResults, processed, totalRecords, allDates);
+            document.getElementById('processing-section').classList.add('hidden');
+            document.getElementById('results-section').classList.remove('hidden');
+        }
+
+        function updateResultsUI(results, fileCount, recordCount, dates) {
+            document.getElementById('stat-instruments').textContent = results.length;
+            document.getElementById('stat-files').textContent = fileCount;
+            document.getElementById('stat-records').textContent = recordCount.toLocaleString();
+
+            if (dates.length > 0) {
+                const sorted = [...new Set(dates)].sort();
+                const minD = formatDateForDisplay(sorted[0]);
+                const maxD = formatDateForDisplay(sorted[sorted.length - 1]);
+                document.getElementById('stat-date-range').innerHTML = `${minD} <span class="text-xs text-slate-400">→</span> ${maxD}`;
+            } else {
+                document.getElementById('stat-date-range').textContent = '—';
+            }
+
+            const tbody = document.getElementById('results-table-body');
+            tbody.innerHTML = '';
+
+            results.forEach(item => {
+                const row = document.createElement('tr');
+                row.className = 'instrument-row border-b border-slate-100';
+
+                const maxCurClass = item.maxCurDiff >= 0 ? 'diff-positive' : 'diff-negative';
+                const avgCurClass = item.avgCurDiff >= 0 ? 'diff-positive' : 'diff-negative';
+
+                row.innerHTML = `
+                    <td class="px-6 py-4 font-semibold text-slate-900">${item.instrument}</td>
+                    <td class="px-6 py-4"><span class="font-semibold text-emerald-600 ltp-value">${item.maxLTP.toFixed(2)}</span></td>
+                    <td class="px-6 py-4"><span class="date-badge">${formatDateForDisplay(item.maxDate)}</span></td>
+                    <td class="px-6 py-4"><span class="font-semibold text-red-600 ltp-value">${item.minLTP.toFixed(2)}</span></td>
+                    <td class="px-6 py-4"><span class="date-badge">${formatDateForDisplay(item.minDate)}</span></td>
+                    
+                    <td class="px-6 py-4 text-center"><span class="font-medium text-slate-700">${item.qty > 0 ? item.qty : '-'}</span></td>
+                    <td class="px-6 py-4 text-center"><span class="font-medium text-slate-700">${item.avgPrice > 0 ? item.avgPrice.toFixed(2) : '-'}</span></td>
+                    <td class="px-6 py-4"><span class="font-semibold text-slate-700 ltp-value">${item.currentLTP.toFixed(2)}</span></td>
+                    
+                    <!-- New Calculated Columns -->
+                    <td class="px-6 py-4 text-center">
+                        <span class="${maxCurClass}">${item.maxCurDiff.toFixed(2)}</span>
+                    </td>
+                    <td class="px-6 py-4 text-center">
+                        <span class="${avgCurClass}">${item.avgCurDiff.toFixed(2)}</span>
+                    </td>
+                    
+                    <td class="px-6 py-4 text-center"><span class="inline-flex px-3 py-0.5 rounded-full text-xs font-medium bg-slate-100">${item.dataPoints}</span></td>
+                `;
+                tbody.appendChild(row);
+            });
+        }
+
+        function exportToCSV() {
+            if (!analysisResults.length) return;
+
+            const headers = [
+                'Instrument', 'Max_LTP', 'Max_Date', 'Min_LTP', 'Min_Date', 
+                'Qty', 'Avg_Price', 'Current_LTP', 
+                'MAXCURDIFF', 'AVGCURDIF', 'Data_Points'
+            ];
+            
+            let csv = headers.join(',') + '\n';
+
+            analysisResults.forEach(r => {
+                csv += [
+                    r.instrument,
+                    r.maxLTP.toFixed(2),
+                    formatDateForDisplay(r.maxDate),
+                    r.minLTP.toFixed(2),
+                    formatDateForDisplay(r.minDate),
+                    r.qty || '',
+                    r.avgPrice ? r.avgPrice.toFixed(2) : '',
+                    r.currentLTP.toFixed(2),
+                    r.maxCurDiff.toFixed(2),
+                    r.avgCurDiff.toFixed(2),
+                    r.dataPoints
+                ].join(',') + '\n';
+            });
+
+            const blob = new Blob([csv], { type: 'text/csv' });
+            const link = document.createElement('a');
+            link.href = URL.createObjectURL(blob);
+            link.download = `ltp_analysis_v5_${new Date().toISOString().split('T')[0]}.csv`;
+            link.click();
+        }
+
+        function resetAnalysis() {
+            uploadedFiles = [];
+            analysisResults = [];
+            document.getElementById('results-section').classList.add('hidden');
+            document.getElementById('upload-section').classList.remove('hidden');
+            document.getElementById('processing-section').classList.add('hidden');
+            document.getElementById('selected-files-list').innerHTML = '';
+            document.getElementById('file-list').classList.add('hidden');
+            document.getElementById('analyze-btn').disabled = true;
+            document.getElementById('file-input').value = '';
+        }
+
+        function initialize() {
+            setCurrentDate();
+            initDragAndDrop();
+            document.addEventListener('keydown', e => {
+                if (e.key === "Escape" && !document.getElementById('results-section').classList.contains('hidden')) {
+                    resetAnalysis();
+                }
+            });
+        }
+
+        window.onload = initialize;
+    </script>
+<script defer src="https://static.cloudflareinsights.com/beacon.min.js/v833ccba57c9e4d2798f2e76cebdd09a11778172276447" integrity="sha512-57MDmcccJXYtNnH+ZiBwzC4jb2rvgVCEokYN+L/nLlmO8rfYT/gIpW2A569iJ/3b+0UEasghjuZH/ma3wIs/EQ==" data-cf-beacon='{"version":"2024.11.0","token":"1954b47c125f43f8b4338b3c4f804e4f","server_timing":{"name":{"cfCacheStatus":true,"cfEdge":true,"cfExtPri":true,"cfL4":true,"cfOrigin":true,"cfSpeedBrain":true},"location_startswith":null}}' crossorigin="anonymous"></script>
+</body>
+</html>
